@@ -49,8 +49,8 @@ int commit_parse(const void *data, size_t len, Commit *commit_out) {
     } else {
         commit_out->has_parent = 0;
     }
-
-    // "author <name> <timestamp>\n"
+     // Phase 4 Step 3: Added author metadata and timestamp  
+     // "author <name> <timestamp>\n"
     char author_buf[256];
     uint64_t ts;
     if (sscanf(p, "author %255[^\n]\n", author_buf) != 1) return -1;
