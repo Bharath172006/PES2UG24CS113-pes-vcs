@@ -10,12 +10,13 @@
 //   "100644 hello.txt\0" followed by 32 raw bytes of SHA-256
 
 #include "tree.h"
+#include "index.h"
+#include "pes.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <dirent.h>
 #include <sys/stat.h>
-
 // ─── Mode Constants ─────────────────────────────────────────────────────────
 
 #define MODE_FILE      0100644
@@ -125,19 +126,29 @@ int tree_serialize(const Tree *tree, void **data_out, size_t *len_out) {
 //   - strncmp         : compare prefixes to group files belonging to the same subdirectory
 //   - Recursion       : you will likely want to create a recursive helper function 
 //                       (e.g., `write_tree_level(entries, count, depth)`) to handle nested dirs.
-//   - tree_serialize  : convert your populated Tree struct into a binary buffer
-//   - object_write    : save that binary buffer to the store as OBJ_TREE
-//
-// Returns 0 on success, -1 on error.
-int tree_from_index(ObjectID *id_out) {
-index;
+/*
+{    Index index;
     if (index_load(&index) != 0) {
         return -1;
     }
 
-    // temporary: create empty tree
     Tree tree;
     tree.count = 0;
+
+    for (int i = 0; i < index.count; i++) {
+        IndexEntry *entry = &index.entries[i];
+
+        // Skip nested paths for now
+        if (strchr(entry->path, '/') != NULL) {
+            continue;
+        }
+
+        TreeEntry *te = &tree.entries[tree.count++];
+
+        te->mode = entry->mode;
+        strcpy(te->name, entry->path);
+        te->hash = entry->hash;   // ✅ FIXED
+    }
 
     void *data;
     size_t len;
@@ -146,6 +157,58 @@ index;
         return -1;
     }
 
+    int result = object_write(OBJ_TREE, data, len, id_out);
+
+    free(data);
+
+    return result;
+}*/
+//   - tree_serialize  : convert your populated Tree struct into a binary buffer
+//   - object_write    : save that binary buffer to the store as OBJ_TREE
+//
+// Returns 0 on success, -1 on error.
+int tree_from_index(ObjectID *id_out)
+{
+
+    // Load index
+    Index index;
+    if (index_load(&index) != 0) {
+        return -1;
+    }
+
+    // Initialize tree
+    Tree tree;
+    tree.count = 0;
+
+    // Add only top-level files (skip nested paths)
+    for (int i = 0; i < index.count; i++) {
+
+        IndexEntry *entry = &index.entries[i];
+
+        // Skip nested paths like "src/main.c"
+        if (strchr(entry->path, '/') != NULL) {
+            continue;
+        }
+
+        // Add entry to tree
+        TreeEntry *te = &tree.entries[tree.count];
+
+        te->mode = entry->mode;
+        strcpy(te->name, entry->path);
+        te->hash = entry->hash;
+
+        tree.count++;
+    }
+
+    // Serialize tree
+    void *data;
+    size_t len;
+
+    if (tree_serialize(&tree, &data, &len) != 0) {
+        return -1;
+    }
+
+    // Write tree object
     int result = object_write(OBJ_TREE, data, len, id_out);
 
     free(data);
