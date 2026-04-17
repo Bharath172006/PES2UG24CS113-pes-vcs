@@ -181,24 +181,49 @@ int tree_from_index(ObjectID *id_out)
     tree.count = 0;
 
     // Add only top-level files (skip nested paths)
-    for (int i = 0; i < index.count; i++) {
+   for (int i = 0; i < index.count; i++) {
 
-        IndexEntry *entry = &index.entries[i];
+    IndexEntry *entry = &index.entries[i];
 
-        // Skip nested paths like "src/main.c"
-        if (strchr(entry->path, '/') != NULL) {
-            continue;
-        }
+    char *slash = strchr(entry->path, '/');
 
-        // Add entry to tree
-        TreeEntry *te = &tree.entries[tree.count];
+    // Case 1: top-level file
+    if (slash == NULL) {
+        TreeEntry *te = &tree.entries[tree.count++];
 
         te->mode = entry->mode;
         strcpy(te->name, entry->path);
         te->hash = entry->hash;
-
-        tree.count++;
     }
+
+    // Case 2: belongs to a directory
+    else {
+        char dirname[256];
+        int len = slash - entry->path;
+
+        strncpy(dirname, entry->path, len);
+        dirname[len] = '\0';
+
+        // check if already added
+        int found = 0;
+        for (int j = 0; j < tree.count; j++) {
+            if (strcmp(tree.entries[j].name, dirname) == 0) {
+                found = 1;
+                break;
+            }
+        }
+
+        // add directory if not exists
+        if (!found) {
+            TreeEntry *te = &tree.entries[tree.count++];
+
+            te->mode = 0040000; // directory
+            strcpy(te->name, dirname);
+
+            memset(&te->hash, 0, sizeof(ObjectID)); // placeholder
+        }
+    }
+}
 
     // Serialize tree
     void *data;
