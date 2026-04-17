@@ -94,14 +94,27 @@ int object_exists(const ObjectID *id) {
 //
 // Returns 0 on success, -1 on error.
 int object_write(ObjectType type, const void *data, size_t len, ObjectID *id_out) {
-    // TODO: Implement
+
+    // STEP 1: type mapping
     const char *type_str;
 
-if (type == OBJ_BLOB) type_str = "blob";
-else if (type == OBJ_TREE) type_str = "tree";
-else if (type == OBJ_COMMIT) type_str = "commit";
-else return -1;
-return -1;
+    if (type == OBJ_BLOB) type_str = "blob";
+    else if (type == OBJ_TREE) type_str = "tree";
+    else if (type == OBJ_COMMIT) type_str = "commit";
+    else return -1;
+
+    // STEP 2: header + buffer
+    char header[64];
+    int header_len = snprintf(header, sizeof(header), "%s %zu", type_str, len) + 1;
+
+    size_t total_len = header_len + len;
+    char *buffer = malloc(total_len);
+    if (!buffer) return -1;
+
+    memcpy(buffer, header, header_len);
+    memcpy(buffer + header_len, data, len);
+
+    return -1; // temporary for now
 }
 
 // Read an object from the store.
