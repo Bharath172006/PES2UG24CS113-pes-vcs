@@ -186,34 +186,28 @@ int compare_entries(const void *a, const void *b) {
     const IndexEntry *eb = (const IndexEntry *)b;
     return strcmp(ea->path, eb->path);
 }
-int index_save(const Index *index) {
+int index_save(const Index *index)
+{
 
-    Index sorted = *index;
-
-    qsort(sorted.entries, sorted.count, sizeof(IndexEntry), compare_entries);
-
-    FILE *f = fopen(".pes/index.tmp", "w");
+    FILE *f = fopen(".pes/index", "w");
     if (!f) return -1;
 
-    for (int i = 0; i < sorted.count; i++) {
+    for (int i = 0; i < index->count; i++) {
         char hash_hex[HASH_HEX_SIZE + 1];
-        hash_to_hex(&sorted.entries[i].hash, hash_hex);
+        hash_to_hex(&index->entries[i].hash, hash_hex);
 
         fprintf(f, "%o %s %lu %u %s\n",
-                sorted.entries[i].mode,
+                index->entries[i].mode,
                 hash_hex,
-                sorted.entries[i].mtime_sec,
-                sorted.entries[i].size,
-                sorted.entries[i].path);
+                index->entries[i].mtime_sec,
+                index->entries[i].size,
+                index->entries[i].path);
     }
 
-    fflush(f);
-    fsync(fileno(f));
     fclose(f);
-
-    return rename(".pes/index.tmp", ".pes/index");
+    return 0;
 }
-// Stage a file for the next commit.
+ // Stage a file for the next commit.
 //
 // HINTS - Useful functions and syscalls:
 //   - fopen, fread, fclose             : reading the target file's contents
@@ -225,6 +219,11 @@ int index_save(const Index *index) {
 int index_add(Index *index, const char *path) 
 {
 
+    // 🔥 Load existing index first
+    if (index_load(index) != 0) {
+        return -1;
+    }
+
     struct stat st;
     if (stat(path, &st) != 0) {
         fprintf(stderr, "error: file not found\n");
@@ -235,6 +234,8 @@ int index_add(Index *index, const char *path)
     if (!f) return -1;
 
     void *data = malloc(st.st_size);
+    if (!data) return -1;
+
     fread(data, 1, st.st_size, f);
     fclose(f);
 
@@ -246,10 +247,12 @@ int index_add(Index *index, const char *path)
 
     free(data);
 
+    // 🔥 Check if already exists
     IndexEntry *entry = index_find(index, path);
 
     if (!entry) {
-        entry = &index->entries[index->count++];
+        entry = &index->entries[index->count];
+        index->count++;   // increment AFTER assigning
     }
 
     entry->mode = st.st_mode;
@@ -258,5 +261,10 @@ int index_add(Index *index, const char *path)
     entry->size = st.st_size;
     strcpy(entry->path, path);
 
-    return index_save(index);
+    // 🔥 Save index (CRITICAL)
+    if (index_save(index) != 0) {
+        return -1;
+    }
+
+    return 0;
 }
