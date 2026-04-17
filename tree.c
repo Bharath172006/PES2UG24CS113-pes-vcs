@@ -192,6 +192,7 @@ for (int i = 0; i < index.count; i++) {
     char *slash = strchr(entry->path, '/');
 
     // Case 1: top-level file
+    // Phase 2 Step 1: Basic tree structure creation from index entries
     if (slash == NULL) {
         TreeEntry *te = &tree.entries[tree.count++];
 
