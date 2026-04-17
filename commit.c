@@ -148,6 +148,8 @@ int head_read(ObjectID *id_out) {
 }
 
 // Update the current branch ref to point to a new commit atomically.
+// Phase 4 Step 5: Finalized commit creation with HEAD update
+
 int head_update(const ObjectID *new_commit) {
     FILE *f = fopen(HEAD_FILE, "r");
     if (!f) return -1;
