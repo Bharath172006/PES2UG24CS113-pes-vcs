@@ -181,7 +181,11 @@ int tree_from_index(ObjectID *id_out)
     tree.count = 0;
 
     // Add only top-level files (skip nested paths)
-   for (int i = 0; i < index.count; i++) {
+// Track processed directories
+char processed[100][256];
+int processed_count = 0;
+
+for (int i = 0; i < index.count; i++) {
 
     IndexEntry *entry = &index.entries[i];
 
@@ -196,7 +200,7 @@ int tree_from_index(ObjectID *id_out)
         te->hash = entry->hash;
     }
 
-    // Case 2: belongs to a directory
+    // Case 2: directory
     else {
         char dirname[256];
         int len = slash - entry->path;
@@ -204,27 +208,65 @@ int tree_from_index(ObjectID *id_out)
         strncpy(dirname, entry->path, len);
         dirname[len] = '\0';
 
-        // check if already added
+        // check if already processed
         int found = 0;
-        for (int j = 0; j < tree.count; j++) {
-            if (strcmp(tree.entries[j].name, dirname) == 0) {
+        for (int k = 0; k < processed_count; k++) {
+            if (strcmp(processed[k], dirname) == 0) {
                 found = 1;
                 break;
             }
         }
 
-        // add directory if not exists
-        if (!found) {
-            TreeEntry *te = &tree.entries[tree.count++];
+        if (found) continue;
 
-            te->mode = 0040000; // directory
-            strcpy(te->name, dirname);
+        // mark as processed
+        strcpy(processed[processed_count++], dirname);
 
-            memset(&te->hash, 0, sizeof(ObjectID)); // placeholder
+        // build subtree
+        Tree subtree;
+        subtree.count = 0;
+
+        for (int j = 0; j < index.count; j++) {
+            IndexEntry *sub = &index.entries[j];
+
+            if (strncmp(sub->path, dirname, len) == 0 && sub->path[len] == '/') {
+
+                const char *subname = sub->path + len + 1;
+
+                // skip deeper nesting for now
+                if (strchr(subname, '/') != NULL) continue;
+
+                TreeEntry *te = &subtree.entries[subtree.count++];
+
+                te->mode = sub->mode;
+                strcpy(te->name, subname);
+                te->hash = sub->hash;
+            }
         }
+
+        // serialize subtree
+        void *subdata;
+        size_t sublen;
+
+        if (tree_serialize(&subtree, &subdata, &sublen) != 0) {
+            return -1;
+        }
+
+        ObjectID sub_id;
+        if (object_write(OBJ_TREE, subdata, sublen, &sub_id) != 0) {
+            return -1;
+        }
+
+        free(subdata);
+
+        // add directory entry to root tree
+        TreeEntry *te = &tree.entries[tree.count++];
+
+        te->mode = 0040000;
+        strcpy(te->name, dirname);
+        te->hash = sub_id;
     }
 }
-
     // Serialize tree
     void *data;
     size_t len;
