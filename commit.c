@@ -123,7 +123,9 @@ int commit_walk(commit_walk_fn callback, void *ctx) {
     return 0;
 }
 
+
 // Read the current HEAD commit hash.
+// Phase 4 Step 2: Added parent commit handling using HEAD
 int head_read(ObjectID *id_out) {
     FILE *f = fopen(HEAD_FILE, "r");
     if (!f) return -1;
